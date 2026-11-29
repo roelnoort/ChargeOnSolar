@@ -57,11 +57,10 @@ export async function startShadowRunner({
   }
 
   async function decide(now: Date, current: Settings) {
-    const readings = latest();
     const recorded = decideFromReadings({
       now,
-      charger: readings.charger,
-      inputs: series.averagedInputs(now, readings, current),
+      series,
+      latest: latest(),
       simulated,
       settings: current,
     });

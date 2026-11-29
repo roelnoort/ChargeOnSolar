@@ -77,8 +77,8 @@ export function replayShadowDay({
     if (isFresh(at, latest)) {
       const recorded = decideFromReadings({
         now: at,
-        charger: latest.charger,
-        inputs: series.averagedInputs(at, latest, settings),
+        series,
+        latest,
         simulated,
         settings,
       });
