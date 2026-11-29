@@ -9,7 +9,7 @@ import type {
   StampedShadowSettings,
 } from "./engine.ts";
 
-/** One Shadow decision as the runner made and recorded it. */
+/** One Shadow decision, as the runner recorded it or a day's recalculation made it. */
 export interface RecordedShadowDecision {
   at: Date;
   decision: ShadowDecision;

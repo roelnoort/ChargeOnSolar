@@ -168,6 +168,7 @@ export async function assembleServer(
     overrides,
     clock,
     settings,
+    log,
     solar,
     webRoot: dependencies.webRoot,
   });
