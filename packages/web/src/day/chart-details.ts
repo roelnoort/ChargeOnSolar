@@ -1,4 +1,5 @@
 import { covers, pointAt } from "./day-points.ts";
+import { oneDecimal } from "./one-decimal.ts";
 import { type RealChartBucket, realChartAreas } from "./real-chart.ts";
 
 /** A Shadow start or stop, or a Manual override, as the details line names it. */
@@ -7,10 +8,6 @@ export interface DetailsLabel {
   text: string;
 }
 
-export const oneDecimal = new Intl.NumberFormat("en-GB", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
 const kw = (watts: number) => `${oneDecimal.format(watts / 1000)} kW`;
 
 function describeBucket(bucket: RealChartBucket | undefined, empty: string) {
@@ -40,8 +37,6 @@ function labelsIn(
 }
 
 const joined = (parts: string[]) => parts.join(" · ");
-const longest = (lines: string[]) =>
-  lines.reduce((widest, line) => (line.length > widest.length ? line : widest));
 
 /** What the details line says about the moment `at`, after its clock time. */
 export function chartDetails(
@@ -57,50 +52,51 @@ export function chartDetails(
   ]);
 }
 
+const noTimes = { start: "", end: "" };
+
+/** A bucket of each kind `describeBucket` gives values for, all at `scaleW`. */
+function bucketsAtTheTop(scaleW: number): RealChartBucket[] {
+  return [
+    {
+      kind: "solar-fetched",
+      ...noTimes,
+      houseFromSolarW: scaleW,
+      houseFromGridW: scaleW,
+      carFromSolarW: scaleW,
+      carFromGridW: scaleW,
+      toGridW: scaleW,
+    },
+    {
+      kind: "solar-not-fetched",
+      ...noTimes,
+      carW: scaleW,
+      fromGridW: scaleW,
+      toGridW: scaleW,
+    },
+  ];
+}
+
 /**
- * The longest line `chartDetails` can give for the day: the most label text
- * one bucket holds, then the longest values. No value is above the top of the
- * kW scale, and every digit is as wide as the next.
+ * The lines the details line is kept room for, stacked out of sight: each
+ * bucket's labels with each kind of values, every value at the top of the kW
+ * scale. A hovered line has the same words as one of them, none wider, so it
+ * never wraps onto more lines than the tallest.
  */
-export function widestChartDetails(
+export function detailsRoom(
   buckets: RealChartBucket[],
   labels: DetailsLabel[],
   scaleW: number,
   empty: string
-): string {
-  const atTheTop = { start: "", end: "" };
-  const values = longest([
-    joined(
-      describeBucket(
-        {
-          kind: "solar-fetched",
-          ...atTheTop,
-          houseFromSolarW: scaleW,
-          houseFromGridW: scaleW,
-          carFromSolarW: scaleW,
-          carFromGridW: scaleW,
-          toGridW: scaleW,
-        },
-        empty
+): string[] {
+  const labelSets = [[], ...buckets.map((bucket) => labelsIn(bucket, labels))];
+  const valueSets = [...bucketsAtTheTop(scaleW), undefined].map((bucket) =>
+    describeBucket(bucket, empty)
+  );
+  return [
+    ...new Set(
+      labelSets.flatMap((labelSet) =>
+        valueSets.map((values) => joined([...labelSet, ...values]))
       )
     ),
-    joined(
-      describeBucket(
-        {
-          kind: "solar-not-fetched",
-          ...atTheTop,
-          carW: scaleW,
-          fromGridW: scaleW,
-          toGridW: scaleW,
-        },
-        empty
-      )
-    ),
-    empty,
-  ]);
-  const labelText = longest([
-    "",
-    ...buckets.map((bucket) => joined(labelsIn(bucket, labels))),
-  ]);
-  return joined(labelText === "" ? [values] : [labelText, values]);
+  ];
 }

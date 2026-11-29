@@ -6,12 +6,9 @@ import {
 } from "@charge-on-solar/shared";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { amsterdamClockTime } from "../amsterdam-clock.ts";
-import {
-  chartDetails,
-  oneDecimal,
-  widestChartDetails,
-} from "./chart-details.ts";
+import { chartDetails, detailsRoom } from "./chart-details.ts";
 import { labelRows } from "./label-rows.ts";
+import { oneDecimal } from "./one-decimal.ts";
 import {
   type RealChartBucket,
   realChartAreas,
@@ -410,10 +407,11 @@ export function DayChart({
             </>
           )}
         </p>
-        <p className="day-chart-details-room" aria-hidden="true">
-          <b>{widestClockTime}</b>{" "}
-          {widestChartDetails(buckets, labels, scaleW, emptyDetails)}
-        </p>
+        {detailsRoom(buckets, labels, scaleW, emptyDetails).map((line) => (
+          <p key={line} className="day-chart-details-room" aria-hidden="true">
+            <b>{widestClockTime}</b> {line}
+          </p>
+        ))}
       </div>
     </article>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartDetails, widestChartDetails } from "./chart-details.ts";
+import { chartDetails, detailsRoom } from "./chart-details.ts";
 import type { RealChartBucket } from "./real-chart.ts";
 
 const tenOClock: RealChartBucket = {
@@ -50,32 +50,35 @@ describe("the details line under a Day chart", () => {
 
 describe("the space kept under a Day chart for its details line", () => {
   it("fits the five values at the top of the kW scale", () => {
-    expect(widestChartDetails([tenOClock], [], 12_000, "No Readings")).toBe(
+    expect(detailsRoom([tenOClock], [], 12_000, "No Readings")).toContain(
       "House from solar 12.0 kW · House from grid 12.0 kW · Car from solar 12.0 kW · Car from grid 12.0 kW · To grid 12.0 kW"
     );
   });
 
-  it("fits the most label text any one bucket holds", () => {
+  it("keeps a line for every bucket's labels, not only the one with the most characters", () => {
     const nextBucket = {
       ...tenOClock,
       start: "2026-06-01T08:05:00.000Z",
       end: "2026-06-01T08:10:00.000Z",
     };
-    expect(
-      widestChartDetails(
-        [tenOClock, nextBucket],
-        [
-          { at: Date.parse("2026-06-01T08:01:00Z"), text: "⚑ Pause · Alex" },
-          { at: Date.parse("2026-06-01T08:03:00Z"), text: "▼ 8 A" },
-          { at: Date.parse("2026-06-01T08:06:00Z"), text: "▲ 16 A" },
-        ],
-        3000,
-        "No Readings"
-      )
-    ).toMatch(/^⚑ Pause · Alex · ▼ 8 A · House from solar 3\.0 kW · /);
+    const room = detailsRoom(
+      [tenOClock, nextBucket],
+      [
+        { at: Date.parse("2026-06-01T08:01:00Z"), text: "⚑ Pause · Alex" },
+        { at: Date.parse("2026-06-01T08:06:00Z"), text: "⚑ Resume · WM" },
+      ],
+      3000,
+      "No Readings"
+    );
+    expect(room).toContain(
+      "⚑ Pause · Alex · House from solar 3.0 kW · House from grid 3.0 kW · Car from solar 3.0 kW · Car from grid 3.0 kW · To grid 3.0 kW"
+    );
+    expect(room).toContain(
+      "⚑ Resume · WM · House from solar 3.0 kW · House from grid 3.0 kW · Car from solar 3.0 kW · Car from grid 3.0 kW · To grid 3.0 kW"
+    );
   });
 
-  it("is never shorter than the line at any moment of the day", () => {
+  it("keeps a line of the same words as the line at any moment of the day, each value at the top of the scale", () => {
     const buckets: RealChartBucket[] = [
       { ...tenOClock, houseFromSolarW: 9400 },
       {
@@ -93,17 +96,17 @@ describe("the space kept under a Day chart for its details line", () => {
       },
     ];
     const labels = [
+      { at: Date.parse("2026-06-01T08:06:00Z"), text: "▼ 8 A" },
       { at: Date.parse("2026-06-01T08:11:00Z"), text: "⚑ Resume · Alexandra" },
       { at: Date.parse("2026-06-01T08:12:00Z"), text: "▲ 16 A" },
     ];
-    const empty =
-      "No Shadow decision, a much longer text than any of the values would be";
-    const widest = widestChartDetails(buckets, labels, 12_000, empty);
-    for (let minute = 0; minute < 15; minute++) {
+    const atTheTop = (line: string) => line.replace(/\d+\.\d kW/g, "12.0 kW");
+    const room = detailsRoom(buckets, labels, 12_000, "No Shadow decision");
+    for (let minute = 0; minute < 20; minute++) {
       const at = Date.parse("2026-06-01T08:00:00Z") + minute * 60_000;
-      expect(
-        chartDetails(buckets, labels, at, empty).length
-      ).toBeLessThanOrEqual(widest.length);
+      expect(room).toContain(
+        atTheTop(chartDetails(buckets, labels, at, "No Shadow decision"))
+      );
     }
   });
 });
