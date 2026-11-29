@@ -11,7 +11,7 @@ import type { ApiClient } from "../api/client.ts";
 import type { Clock } from "../clock.ts";
 import { connectLiveStream } from "../live/live-stream.ts";
 import { messageOf } from "../message-of.ts";
-import { chartScaleW, DayChart, realChartAreas } from "./DayChart.tsx";
+import { chartScaleW, DayChart } from "./DayChart.tsx";
 import {
   dayOverrides,
   dayPoints,
@@ -25,6 +25,7 @@ import {
   shiftDay,
 } from "./local-day.ts";
 import {
+  realChartAreas,
   realChartBucket,
   shadowChartBucket,
   solarNotFetchedFrom,

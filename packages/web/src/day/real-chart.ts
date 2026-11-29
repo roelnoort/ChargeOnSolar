@@ -1,6 +1,14 @@
 import type { DayTimelineBucket } from "@charge-on-solar/shared";
 import type { DayPoint } from "./day-points.ts";
 
+export const realChartAreas = [
+  { key: "houseFromSolarW", label: "House from solar", kind: "house-solar" },
+  { key: "houseFromGridW", label: "House from grid", kind: "house-grid" },
+  { key: "carFromSolarW", label: "Car from solar", kind: "car-solar" },
+  { key: "carFromGridW", label: "Car from grid", kind: "car-grid" },
+  { key: "toGridW", label: "To grid", kind: "to-grid" },
+] as const;
+
 /** The Real chart's five areas for one bucket, in watts. */
 export interface SolarFetchedBucket {
   kind: "solar-fetched";
