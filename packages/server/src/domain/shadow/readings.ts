@@ -108,12 +108,11 @@ export function decideFromReadings({
   settings,
 }: {
   now: Date;
-  charger: ChargerReading | undefined;
+  charger: ChargerReading;
   inputs: AveragedInputs;
   simulated: SimulatedCharger;
   settings: Settings;
 }): RecordedShadowDecision | string {
-  if (!charger) return "no Reading from Zaptec yet";
   const snapshot = toSnapshot(now, charger, inputs);
   if (typeof snapshot === "string") return snapshot;
   const { decision, next } = decideShadow(snapshot, simulated, settings);

@@ -105,22 +105,30 @@ export class ShadowDay {
   }
 
   #tick(at: Date): TickOutcome {
-    const stale = staleReason(at, this.#latest);
-    const outcome =
-      stale ??
-      decideFromReadings({
-        now: at,
-        charger: this.#latest.charger,
-        inputs: this.#series.averagedInputs(at, this.#latest, this.settings),
-        simulated: this.#simulated,
-        settings: this.settings,
-      });
+    const outcome = this.#decide(at);
     if (typeof outcome !== "string") {
       this.#simulated = outcome.simulated;
       this.#decisions.push(outcome);
     }
     this.#series.forgetBefore(at, this.settings);
     return outcome;
+  }
+
+  #decide(at: Date): TickOutcome {
+    const { p1, charger } = this.#latest;
+    if (!p1) return "no Reading from the P1 meter yet";
+    if (!charger) return "no Reading from Zaptec yet";
+    const quiet = quietDevice(at, p1, charger);
+    if (quiet) {
+      return `${quiet} has been quiet for more than ${freshReadingMs / 60_000} minutes`;
+    }
+    return decideFromReadings({
+      now: at,
+      charger,
+      inputs: this.#series.averagedInputs(at, this.#latest, this.settings),
+      simulated: this.#simulated,
+      settings: this.settings,
+    });
   }
 }
 
@@ -168,15 +176,13 @@ export function receiveAll(
   }
 }
 
-function staleReason(
+/** The device whose newest Reading is too old at `at` to decide from. */
+function quietDevice(
   at: Date,
-  { p1, charger }: LatestReadings
+  p1: P1Reading,
+  charger: ChargerReading
 ): string | undefined {
-  if (!p1) return "no Reading from the P1 meter yet";
-  if (!charger) return "no Reading from Zaptec yet";
-  if ((ageAt(at, p1) ?? 0) > freshReadingMs)
-    return "the P1 meter has been quiet for more than 2 minutes";
-  if ((ageAt(at, charger) ?? 0) > freshReadingMs)
-    return "Zaptec has been quiet for more than 2 minutes";
+  if ((ageAt(at, p1) ?? 0) > freshReadingMs) return "the P1 meter";
+  if ((ageAt(at, charger) ?? 0) > freshReadingMs) return "Zaptec";
   return undefined;
 }
