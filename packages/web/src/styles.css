@@ -778,10 +778,21 @@ button.day-step {
 }
 
 .day-chart-details {
+  display: grid;
   margin: 0.25rem 0 0;
   font-size: 0.8125rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* The widest line takes the cell's room, so hovering never resizes the card. */
+.day-chart-details > p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.day-chart-details-room {
+  visibility: hidden;
 }
 
 .day-chart-details b {

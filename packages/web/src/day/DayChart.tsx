@@ -6,24 +6,21 @@ import {
 } from "@charge-on-solar/shared";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { amsterdamClockTime } from "../amsterdam-clock.ts";
-import { covers, pointAt } from "./day-points.ts";
+import {
+  chartDetails,
+  oneDecimal,
+  widestChartDetails,
+} from "./chart-details.ts";
 import { labelRows } from "./label-rows.ts";
 import {
   type RealChartBucket,
+  realChartAreas,
   realChartTotals,
   type SolarFetchedBucket,
   type SolarNotFetchedBucket,
   solarNotFetchedStack,
 } from "./real-chart.ts";
 import { band } from "./smooth-band.ts";
-
-export const realChartAreas = [
-  { key: "houseFromSolarW", label: "House from solar", kind: "house-solar" },
-  { key: "houseFromGridW", label: "House from grid", kind: "house-grid" },
-  { key: "carFromSolarW", label: "Car from solar", kind: "car-solar" },
-  { key: "carFromGridW", label: "Car from grid", kind: "car-grid" },
-  { key: "toGridW", label: "To grid", kind: "to-grid" },
-] as const;
 
 const labelRowCount = 3;
 const labelRowHeight = 14;
@@ -35,6 +32,8 @@ const pad = {
   bottom: 22,
 };
 const smallestScaleW = 3000;
+// Every digit is as wide as the next in the details line.
+const widestClockTime = "00:00";
 // Roughly the width of one character of an 11 px chart label.
 const labelCharWidth = 6.2;
 
@@ -88,29 +87,6 @@ function stackedTotalW(bucket: RealChartBucket): number {
 export function chartScaleW(...charts: RealChartBucket[][]): number {
   const peakW = Math.max(0, ...charts.flat().map(stackedTotalW));
   return Math.max(smallestScaleW, Math.ceil(peakW / 1000) * 1000);
-}
-
-const oneDecimal = new Intl.NumberFormat("en-GB", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const kw = (watts: number) => `${oneDecimal.format(watts / 1000)} kW`;
-
-function describeBucket(bucket: RealChartBucket | undefined, empty: string) {
-  switch (bucket?.kind) {
-    case "solar-fetched":
-      return realChartAreas.map(
-        ({ key, label }) => `${label} ${kw(bucket[key])}`
-      );
-    case "solar-not-fetched":
-      return [
-        `Car ${kw(bucket.carW)}`,
-        `From grid ${kw(bucket.fromGridW)}`,
-        `To grid ${kw(bucket.toGridW)}`,
-      ];
-    default:
-      return [empty];
-  }
 }
 
 const switchArrows = { start: "▲", stop: "▼" } as const;
@@ -218,11 +194,6 @@ export function DayChart({
     })),
     labelRowCount
   );
-
-  const hovered = hoverAt === undefined ? undefined : pointAt(buckets, hoverAt);
-  const hoveredLabels = hovered
-    ? labels.filter(({ at }) => covers(hovered, at))
-    : [];
 
   function hoverFrom(event: PointerEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -430,15 +401,20 @@ export function DayChart({
           ))}
         </svg>
       </div>
-      {hoverAt !== undefined && (
-        <p className="day-chart-details" aria-live="polite">
-          <b>{amsterdamClockTime.format(hoverAt)}</b>{" "}
-          {[
-            ...hoveredLabels.map(({ text }) => text),
-            ...describeBucket(hovered, emptyDetails),
-          ].join(" · ")}
+      <div className="day-chart-details">
+        <p aria-live="polite">
+          {hoverAt !== undefined && (
+            <>
+              <b>{amsterdamClockTime.format(hoverAt)}</b>{" "}
+              {chartDetails(buckets, labels, hoverAt, emptyDetails)}
+            </>
+          )}
         </p>
-      )}
+        <p className="day-chart-details-room" aria-hidden="true">
+          <b>{widestClockTime}</b>{" "}
+          {widestChartDetails(buckets, labels, scaleW, emptyDetails)}
+        </p>
+      </div>
     </article>
   );
 }
