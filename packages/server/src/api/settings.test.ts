@@ -6,8 +6,6 @@ import {
   type Settings,
   settings,
   settingsPath,
-  shadowDecisionList,
-  shadowDecisionsPath,
 } from "@charge-on-solar/shared";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import {
@@ -15,6 +13,14 @@ import {
   type TestServer,
   type TestServerOptions,
 } from "../testing/harness.ts";
+import {
+  carPluggedIn,
+  exporting,
+  report,
+  snapshot,
+  timeline,
+  watchDecisionEvents,
+} from "../testing/shadow.ts";
 
 const minute = 60_000;
 const t0 = new Date("2026-06-01T12:00:00.000Z");
@@ -32,26 +38,6 @@ const defaults: Settings = {
   minimumSolarWatts: 0,
   tickIntervalSeconds: 60,
 };
-
-/** A Go 2 on 1 phase, up to 16 A, with a car plugged in and asking for charge. */
-const carPluggedIn = {
-  operationMode: 2,
-  chargerPowerW: 0,
-  phaseSetting: 1,
-  maxCurrentA: 16,
-  phaseCurrentsA: { l1: 0, l2: 0, l3: 0 },
-  availableCurrentMode: 2,
-} as const;
-
-/** Exporting: the P1 meter reports current without a sign; the power has it. */
-function exporting(watts: number) {
-  return {
-    netPowerW: -watts,
-    phases: {
-      l1: { powerW: -watts, currentA: watts / 230, voltageV: 230 },
-    },
-  };
-}
 
 let server: TestServer | undefined;
 afterEach(async () => {
@@ -78,18 +64,6 @@ function putSettings(body: unknown) {
 async function changeSettings(changes: Partial<Settings>) {
   const response = await putSettings({ ...(await readSettings()), ...changes });
   expect(response?.status).toBe(200);
-}
-
-async function decisions() {
-  const query = new URLSearchParams({
-    from: t0.toISOString(),
-    to: new Date(t0.getTime() + 24 * 60 * minute).toISOString(),
-  });
-  const response = await server?.requestSignedIn(
-    `${shadowDecisionsPath}?${query}`
-  );
-  expect(response?.status).toBe(200);
-  return shadowDecisionList.parse(await response?.json()).decisions;
 }
 
 async function readSettings() {
@@ -183,115 +157,56 @@ describe("Settings", () => {
     expect(await readSettings()).toEqual(defaults);
   });
 
-  it("switch the next Shadow decision to All solar, and are stamped on it", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
+  it("recalculate today from midnight when saved, and the card shows it straight away", async () => {
+    const testServer = await start({ charger: carPluggedIn });
     // Below the 1380 W that 6 A on 1 phase needs.
-    p1.send(exporting(1000));
-    await advance(minute);
+    await report(testServer, exporting(1000), 10 * minute);
+    const solarOnly = (await snapshot(testServer)).shadowDecision;
+    const events = await watchDecisionEvents(testServer);
+    onTestFinished(() => events.close());
 
     await changeSettings({ solarMode: "all-solar" });
-    await advance(minute);
 
-    const [before, after] = await decisions();
-    expect(before?.decision).toEqual({
+    expect(solarOnly?.decision).toEqual({
       kind: "hold",
       reason: "surplus-too-low",
     });
-    expect(before?.settings.solarMode).toBe("solar-only");
-    expect(after?.decision).toEqual({
-      kind: "start",
-      currentAmps: 6,
-      limitedBy: "minimum-current",
-    });
-    expect(after?.settings).toEqual({ ...defaults, solarMode: "all-solar" });
-    expect(after?.rulesVersion).toBe(1);
-  });
-
-  it("do not cut short the current hold of a charge session under way", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
-    p1.send(exporting(3300));
-    await advance(minute);
-
-    await changeSettings({ solarMode: "all-solar" });
-    p1.send(exporting(2300));
-    await advance(minute);
-
-    const [started, next] = await decisions();
-    expect(started?.decision).toMatchObject({ kind: "start", currentAmps: 14 });
-    expect(next?.decision).toEqual({ kind: "hold", reason: "current-hold" });
-    expect(next?.chargingCurrentA).toBe(14);
-  });
-
-  it("do not shorten a current hold already under way", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
-    p1.send(exporting(3300));
-    await advance(minute);
-
-    await changeSettings({ currentHoldMinutes: 1 });
-    p1.send(exporting(2300));
-    await advance(5 * minute);
-
-    const [started, ...after] = await decisions();
-    expect(started?.decision).toMatchObject({ kind: "start", currentAmps: 14 });
-    expect(after.map(({ chargingCurrentA }) => chargingCurrentA)).toEqual([
-      14, 14, 14, 14, 14,
+    const card = (await snapshot(testServer)).shadowDecision;
+    expect(card?.at).toBe("2026-06-01T12:10:00.000Z");
+    // Started at 12:01 as if All solar had held since midnight.
+    expect(card?.decision.kind).toBe("hold");
+    expect(card?.chargingCurrentA).toBe(6);
+    expect(card?.settings).toEqual({ ...defaults, solarMode: "all-solar" });
+    expect(await events.received()).toEqual([card]);
+    expect((await timeline(testServer, "2026-06-01")).shadowSwitches).toEqual([
+      { at: "2026-06-01T12:01:00.000Z", kind: "start", currentA: 6 },
     ]);
   });
 
-  it("do not shorten a minimum on-time already under way", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
-    p1.send(exporting(3300));
-    await advance(minute);
+  it("carry on from the recalculation at the next tick", async () => {
+    const testServer = await start({ charger: carPluggedIn });
+    await report(testServer, exporting(1000), 10 * minute);
+    await changeSettings({ solarMode: "all-solar" });
 
-    await changeSettings({ minimumOnTimeMinutes: 1 });
-    p1.send(exporting(0));
-    await advance(12 * minute);
+    await report(testServer, exporting(1000), minute);
 
-    const [started, ...after] = await decisions();
-    expect(started?.decision).toMatchObject({ kind: "start" });
-    expect(after.at(-1)?.decision).toEqual({
-      kind: "hold",
-      reason: "minimum-on-time",
-    });
+    const card = (await snapshot(testServer)).shadowDecision;
+    expect(card?.at).toBe("2026-06-01T12:11:00.000Z");
+    expect(card?.chargingCurrentA).toBe(6);
+    expect(card?.settings.solarMode).toBe("all-solar");
   });
 
-  it("do not shorten a minimum off-time already under way", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
-    await changeSettings({ minimumOnTimeMinutes: 1, stopWindowMinutes: 1 });
-    p1.send(exporting(3300));
-    await advance(minute);
-    p1.send(exporting(0));
-    await advance(3 * minute);
-    const stopped = (await decisions()).find(
-      ({ decision }) => decision.kind === "stop"
-    );
-    if (!stopped) throw new Error("The simulated charge session never stopped");
-
-    await changeSettings({ minimumOffTimeMinutes: 1, startWindowMinutes: 1 });
-    p1.send(exporting(3300));
-    await advance(5 * minute);
-
-    const sinceStop = (await decisions()).filter(({ at }) => at > stopped.at);
-    expect(sinceStop.map(({ decision }) => decision.kind)).not.toContain(
-      "start"
-    );
-    expect(sinceStop.at(-1)?.decision).toEqual({
-      kind: "hold",
-      reason: "minimum-off-time",
-    });
-  });
-
-  it("change the tick interval from the next tick on", async () => {
-    const { p1, advance } = await start({ charger: carPluggedIn });
-    p1.send(exporting(3300));
+  it("tick on the new tick interval's grid from midnight", async () => {
+    const testServer = await start({ charger: carPluggedIn });
+    const events = await watchDecisionEvents(testServer);
+    onTestFinished(() => events.close());
 
     await changeSettings({ tickIntervalSeconds: 300 });
-    await advance(11 * minute);
+    await report(testServer, exporting(3300), 11 * minute);
 
-    expect((await decisions()).map(({ at }) => at)).toEqual([
-      "2026-06-01T12:01:00.000Z",
-      "2026-06-01T12:06:00.000Z",
-      "2026-06-01T12:11:00.000Z",
+    expect((await events.received()).map(({ at }) => at)).toEqual([
+      "2026-06-01T12:05:00.000Z",
+      "2026-06-01T12:10:00.000Z",
     ]);
   });
 });

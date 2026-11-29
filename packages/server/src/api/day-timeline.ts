@@ -15,7 +15,10 @@ import {
   toShadowSwitches,
 } from "../domain/day-timeline.ts";
 import { overrideStatusOf } from "../domain/override.ts";
-import { replayShadowDay } from "../domain/shadow/day-replay.ts";
+import {
+  readingsPerDayLimit,
+  replayShadowDay,
+} from "../domain/shadow/day-replay.ts";
 import { dailyFetchAt } from "../enphase/collector.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { Storage } from "../storage/index.ts";
@@ -26,8 +29,6 @@ import type { SessionEnv } from "./session.ts";
 const solarIntervalsPerDayLimit = 300;
 // Far more Manual overrides than a household sends by hand in a day.
 const overridesPerDayLimit = 1000;
-// A 25-hour day at one P1 Reading a second; Zaptec is read far less often.
-const readingsPerDayLimit = 25 * 3600;
 
 export interface DayTimelineDependencies {
   storage: Storage;
