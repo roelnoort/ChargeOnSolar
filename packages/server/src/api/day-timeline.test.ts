@@ -44,6 +44,10 @@ function bucketAt(day: DayTimeline, start: string) {
   return day.buckets.find((bucket) => bucket.start === start);
 }
 
+function shadowAt(day: DayTimeline, start: string) {
+  return bucketAt(day, start)?.shadowChargerPowerW;
+}
+
 async function sendOverride(testServer: TestServer, command: OverrideCommand) {
   const response = await testServer.requestSignedIn(overridesPath, {
     method: "POST",
@@ -387,15 +391,13 @@ describe("GET /api/day-timeline: the Shadow and the Manual overrides", () => {
       { at: "2026-06-01T12:09:00.000Z", kind: "start", currentA: 6 },
       { at: "2026-06-01T12:52:00.000Z", kind: "stop", currentA: 8 },
     ]);
-    const shadowAt = (start: string) =>
-      bucketAt(day, start)?.shadowChargerPowerW;
     // 12:01 is the first tick with a minute of Readings behind it.
-    expect(shadowAt("2026-06-01T12:00:00.000Z")).toBe(0);
+    expect(shadowAt(day, "2026-06-01T12:00:00.000Z")).toBe(0);
     // 12:05 to 12:08 not charging, then 12:09 on 6 A.
-    expect(shadowAt("2026-06-01T12:05:00.000Z")).toBe((6 * 230) / 5);
-    expect(shadowAt("2026-06-01T12:25:00.000Z")).toBe(10 * 230);
+    expect(shadowAt(day, "2026-06-01T12:05:00.000Z")).toBe((6 * 230) / 5);
+    expect(shadowAt(day, "2026-06-01T12:25:00.000Z")).toBe(10 * 230);
     // 12:50 and 12:51 on 8 A, then stopped, then No car.
-    expect(shadowAt("2026-06-01T12:50:00.000Z")).toBe((2 * 8 * 230) / 5);
+    expect(shadowAt(day, "2026-06-01T12:50:00.000Z")).toBe((2 * 8 * 230) / 5);
   });
 
   it("recalculates a past day's Shadow chart with the Solar mode as it is now", async () => {
@@ -482,13 +484,11 @@ describe("GET /api/day-timeline: the Shadow and the Manual overrides", () => {
     await report(testServer, exporting(3300), 10 * minute);
 
     const day = await timeline(testServer, "2026-06-01");
-    const shadowAt = (start: string) =>
-      bucketAt(day, start)?.shadowChargerPowerW;
 
     // The last Reading came at 12:09:50, so 12:11 is the last tick it counts for.
-    expect(shadowAt("2026-06-01T12:10:00.000Z")).toBe(14 * 230);
-    expect(shadowAt("2026-06-01T12:15:00.000Z")).toBeNull();
-    expect(shadowAt("2026-06-01T12:20:00.000Z")).toBe(14 * 230);
+    expect(shadowAt(day, "2026-06-01T12:10:00.000Z")).toBe(14 * 230);
+    expect(shadowAt(day, "2026-06-01T12:15:00.000Z")).toBeNull();
+    expect(shadowAt(day, "2026-06-01T12:20:00.000Z")).toBe(14 * 230);
   });
 
   it("makes no Shadow decisions while Zaptec is quiet", async () => {
@@ -503,12 +503,10 @@ describe("GET /api/day-timeline: the Shadow and the Manual overrides", () => {
     await report(testServer, exporting(3300), 10 * minute);
 
     const day = await timeline(testServer, "2026-06-01");
-    const shadowAt = (start: string) =>
-      bucketAt(day, start)?.shadowChargerPowerW;
 
-    expect(shadowAt("2026-06-01T12:05:00.000Z")).toBe(14 * 230);
-    expect(shadowAt("2026-06-01T12:15:00.000Z")).toBeNull();
-    expect(shadowAt("2026-06-01T12:25:00.000Z")).toBe(14 * 230);
+    expect(shadowAt(day, "2026-06-01T12:05:00.000Z")).toBe(14 * 230);
+    expect(shadowAt(day, "2026-06-01T12:15:00.000Z")).toBeNull();
+    expect(shadowAt(day, "2026-06-01T12:25:00.000Z")).toBe(14 * 230);
   });
 
   it("calculates today up to now, and further as time goes on", async () => {
