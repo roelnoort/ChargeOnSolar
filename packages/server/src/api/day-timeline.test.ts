@@ -6,9 +6,6 @@ import {
   manualOverride,
   type OverrideCommand,
   overridesPath,
-  type Settings,
-  settings,
-  settingsPath,
   solarRefreshPath,
 } from "@charge-on-solar/shared";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,6 +14,13 @@ import {
   type TestServer,
   type TestServerOptions,
 } from "../testing/harness.ts";
+import {
+  carPluggedIn,
+  changeSettings,
+  exporting,
+  importing,
+  report,
+} from "../testing/shadow.ts";
 
 let server: TestServer | undefined;
 afterEach(async () => {
@@ -24,7 +28,6 @@ afterEach(async () => {
   server = undefined;
 });
 
-const second = 1000;
 const minute = 60_000;
 
 async function start(options: TestServerOptions) {
@@ -253,62 +256,6 @@ describe("GET /api/day-timeline", () => {
 });
 
 describe("GET /api/day-timeline: the Shadow and the Manual overrides", () => {
-  /** A Go 2 on 1 phase, up to 16 A, with a car plugged in and asking for charge. */
-  const carPluggedIn = {
-    operationMode: 2,
-    chargerPowerW: 0,
-    phaseSetting: 1,
-    maxCurrentA: 16,
-    phaseCurrentsA: { l1: 0, l2: 0, l3: 0 },
-    availableCurrentMode: 2,
-  } as const;
-
-  function exporting(watts: number) {
-    return {
-      netPowerW: -watts,
-      phases: { l1: { powerW: -watts, currentA: watts / 230, voltageV: 230 } },
-    };
-  }
-
-  function importing(watts: number) {
-    return {
-      netPowerW: watts,
-      phases: { l1: { powerW: watts, currentA: watts / 230, voltageV: 230 } },
-    };
-  }
-
-  type P1Send = Parameters<TestServer["p1"]["send"]>[0];
-
-  /** The P1 meter reporting the same Reading for a while, every 10 seconds. */
-  async function report(
-    testServer: TestServer,
-    reading: P1Send,
-    milliseconds: number
-  ) {
-    for (let left = milliseconds; left > 0; left -= 10 * second) {
-      testServer.p1.send(reading);
-      await testServer.advance(Math.min(left, 10 * second));
-    }
-  }
-
-  async function changeSettings(
-    testServer: TestServer,
-    changes: Partial<Settings>
-  ) {
-    const current = settings.parse(
-      await (await testServer.requestSignedIn(settingsPath)).json()
-    );
-    const response = await testServer.requestSignedIn(settingsPath, {
-      method: "PUT",
-      headers: {
-        "content-type": "application/json",
-        [csrfHeader.name]: csrfHeader.value,
-      },
-      body: JSON.stringify({ ...current, ...changes }),
-    });
-    expect(response.status).toBe(200);
-  }
-
   function realChart(day: DayTimeline) {
     return day.buckets.map(({ shadowChargerPowerW: _shadow, ...real }) => real);
   }
