@@ -3,6 +3,7 @@ import {
   type DayTimeline,
   type DayTimelineBucket,
   dayTimelineBucketMs,
+  type Settings,
   type ShadowDecisionRecord,
   type ShadowSwitch,
   shadowChargerPowerW,
@@ -81,6 +82,44 @@ export function withDecision(
   if (decisions.some(({ at }) => at === record.at)) return decisions;
   return [...decisions, record].sort(
     (a, b) => Date.parse(a.at) - Date.parse(b.at)
+  );
+}
+
+/** The Shadow decisions held once a live one has come in. */
+export interface FollowedDecision {
+  decisions: ShadowDecisionRecord[];
+  /** Today's Shadow chart was recalculated with new Settings: reload it. */
+  settingsChanged: boolean;
+}
+
+/**
+ * Adds a live Shadow decision to those held. One made with other Settings
+ * than the latest held means the Settings were changed and today was
+ * recalculated from midnight, so the old decisions are dropped. One older
+ * than the latest held and made with other Settings is stale, and ignored.
+ */
+export function followDecision(
+  decisions: ShadowDecisionRecord[],
+  record: ShadowDecisionRecord
+): FollowedDecision {
+  const latest = decisions.at(-1);
+  if (!latest || sameSettings(latest.settings, record.settings)) {
+    return {
+      decisions: withDecision(decisions, record),
+      settingsChanged: false,
+    };
+  }
+  if (Date.parse(record.at) < Date.parse(latest.at)) {
+    return { decisions, settingsChanged: false };
+  }
+  return { decisions: [record], settingsChanged: true };
+}
+
+function sameSettings(a: Settings, b: Settings): boolean {
+  const keys = Object.keys(a) as (keyof Settings)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => a[key] === b[key])
   );
 }
 
