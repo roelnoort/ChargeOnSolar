@@ -94,9 +94,9 @@ export interface FollowedDecision {
 
 /**
  * Adds a live Shadow decision to those held. One made with other Settings
- * than the latest held means the Settings were changed and today was
- * recalculated from midnight, so the old decisions are dropped. One older
- * than the latest held and made with other Settings is stale, and ignored.
+ * than the latest held means today was recalculated from midnight with the
+ * new Settings, so the decisions held under the old ones are dropped; see
+ * docs/adr/0004-shadow-decisions-are-recalculated-not-stored.md.
  */
 export function followDecision(
   decisions: ShadowDecisionRecord[],
@@ -115,6 +115,7 @@ export function followDecision(
   return { decisions: [record], settingsChanged: true };
 }
 
+// Every Setting is a number or a string, so `===` compares each one.
 function sameSettings(a: Settings, b: Settings): boolean {
   const keys = Object.keys(a) as (keyof Settings)[];
   return (
