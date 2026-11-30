@@ -10,6 +10,7 @@ import {
   dayOverrides,
   dayPoints,
   dayShadowSwitches,
+  followDecision,
   pointAt,
   withDecision,
 } from "./day-points.ts";
@@ -226,6 +227,68 @@ describe("the Shadow decisions a Day tab follows", () => {
     ].reduce(withDecision, []);
 
     expect(decisions.map((record) => record.at)).toEqual([at(6), at(8)]);
+  });
+});
+
+describe("a live Shadow decision on today's Day tab", () => {
+  const longerHold = (record: ShadowDecisionRecord): ShadowDecisionRecord => ({
+    ...record,
+    settings: { ...record.settings, currentHoldMinutes: 30 },
+  });
+
+  it("is added to the decisions held when made with the same Settings", () => {
+    const held = [decision(8, start6A, 6)];
+
+    const followed = followDecision(held, decision(9, holding, 6));
+
+    expect(followed.settingsChanged).toBe(false);
+    expect(followed.decisions.map((record) => record.at)).toEqual([
+      at(8),
+      at(9),
+    ]);
+  });
+
+  it("is the first held without asking for a reload, as there is nothing to compare it with", () => {
+    const followed = followDecision([], longerHold(decision(8, holding, 6)));
+
+    expect(followed).toEqual({
+      decisions: [longerHold(decision(8, holding, 6))],
+      settingsChanged: false,
+    });
+  });
+
+  it("made with other Settings asks for a reload and replaces the decisions held under the old ones", () => {
+    const recalculated = longerHold(decision(10, holding, 6));
+
+    const followed = followDecision(
+      [decision(8, start6A, 6), decision(9, holding, 6)],
+      recalculated
+    );
+
+    expect(followed).toEqual({
+      decisions: [recalculated],
+      settingsChanged: true,
+    });
+  });
+
+  it("made with other Settings at the same moment as one held still asks for a reload", () => {
+    const recalculated = longerHold(decision(9, holding, 6));
+
+    const followed = followDecision([decision(9, start6A, 6)], recalculated);
+
+    expect(followed).toEqual({
+      decisions: [recalculated],
+      settingsChanged: true,
+    });
+  });
+
+  it("older than those held and made with other Settings is stale, and changes nothing", () => {
+    const held = [longerHold(decision(10, holding, 6))];
+
+    const followed = followDecision(held, decision(9, holding, 6));
+
+    expect(followed.settingsChanged).toBe(false);
+    expect(followed.decisions).toBe(held);
   });
 });
 

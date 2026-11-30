@@ -16,7 +16,7 @@ import {
   dayOverrides,
   dayPoints,
   dayShadowSwitches,
-  withDecision,
+  followDecision,
 } from "./day-points.ts";
 import {
   amsterdamToday,
@@ -66,25 +66,26 @@ const noLiveDay: LiveDay = { decisions: [], overrides: [] };
 
 /**
  * While `following`, collects the Shadow decisions and Manual override steps
- * the live stream sends, and calls `onSolarUpdated` after each fetch from
- * Enphase.
+ * the live stream sends. Calls `onRecalculated` after each fetch from Enphase,
+ * and when a decision shows the Settings changed, so today is loaded again.
  */
 function useLiveDay(
   clock: Clock,
   following: boolean,
-  onSolarUpdated: () => void
+  onRecalculated: () => void
 ): LiveDay {
   const [live, setLive] = useState<LiveDay>(noLiveDay);
   useEffect(() => {
     setLive(noLiveDay);
     if (!following) return;
-    const addDecision = (decision: ShadowDecisionRecord) =>
-      setLive((current) => {
-        const decisions = withDecision(current.decisions, decision);
-        return decisions === current.decisions
-          ? current
-          : { ...current, decisions };
-      });
+    let decisions: ShadowDecisionRecord[] = [];
+    const addDecision = (decision: ShadowDecisionRecord) => {
+      const followed = followDecision(decisions, decision);
+      if (followed.decisions === decisions) return;
+      decisions = followed.decisions;
+      setLive((current) => ({ ...current, decisions }));
+      if (followed.settingsChanged) onRecalculated();
+    };
     const stream = connectLiveStream({
       createEventSource: (url) => new EventSource(url),
       after: clock.after,
@@ -93,7 +94,7 @@ function useLiveDay(
         const decision = latest?.snapshot.shadowDecision;
         if (decision) addDecision(decision);
       },
-      onSolarUpdated,
+      onSolarUpdated: onRecalculated,
       onDecision: addDecision,
       onOverride: (override: ManualOverride) =>
         setLive((current) => ({
@@ -102,7 +103,7 @@ function useLiveDay(
         })),
     });
     return () => stream.close();
-  }, [clock, following, onSolarUpdated]);
+  }, [clock, following, onRecalculated]);
   return live;
 }
 
