@@ -14,7 +14,7 @@ import {
 } from "@charge-on-solar/shared";
 import { switchesPerChargeSession } from "../switch-budget.ts";
 
-/** Bumped whenever a rule changes; stamped together with the settings. */
+/** Bumped whenever a rule changes; sent with each Shadow decision. */
 export const shadowRulesVersion = 1;
 
 export const phaseSettings = [1, 3] as const;
@@ -35,16 +35,6 @@ export const defaultShadowSettings: ShadowSettings = {
   minimumSolarWatts: 0,
   solarMode: "solar-only",
 };
-
-/** Settings as recorded beside a Shadow decision: which rules read them. */
-export interface StampedShadowSettings {
-  rulesVersion: number;
-  settings: Settings;
-}
-
-export function stampShadowSettings(settings: Settings): StampedShadowSettings {
-  return { rulesVersion: shadowRulesVersion, settings };
-}
 
 /** What the engine reads from the real charger and the meters at one moment. */
 export interface ShadowSnapshot {

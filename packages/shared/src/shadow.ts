@@ -5,7 +5,6 @@ import { settings } from "./settings.ts";
 /** The lowest Charging current the charger can deliver, in amperes. */
 export const minimumCurrentAmps = 6;
 
-export const shadowDecisionsPath = "/api/shadow/decisions";
 /** The SSE event name `GET /api/live/stream` sends each new Shadow decision under. */
 export const decisionEvent = "decision";
 
@@ -109,19 +108,6 @@ export const shadowDecisionRecord = z.object({
   settings,
 });
 export type ShadowDecisionRecord = z.infer<typeof shadowDecisionRecord>;
-
-/** What `GET /api/shadow/decisions` answers. */
-export const shadowDecisionList = z.object({
-  decisions: z.array(shadowDecisionRecord),
-});
-export type ShadowDecisionList = z.infer<typeof shadowDecisionList>;
-
-/** The query of `GET /api/shadow/decisions`: the window `[from, to)`, oldest first. */
-export const shadowDecisionQuery = z.object({
-  from: z.iso.datetime(),
-  to: z.iso.datetime(),
-  limit: z.coerce.number().int().min(1).max(1440).default(1440),
-});
 
 /**
  * The Charger power the simulated charger would deliver after a Shadow

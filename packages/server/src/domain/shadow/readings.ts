@@ -13,7 +13,6 @@ import {
   decideShadow,
   type ShadowSnapshot,
   type SimulatedCharger,
-  stampShadowSettings,
 } from "./engine.ts";
 import type { RecordedShadowDecision } from "./recorded-decision.ts";
 import { StepSeries } from "./step-series.ts";
@@ -131,7 +130,7 @@ export function decideFromReadings({
       surplusModeActive: charger.surplusModeActive,
       chargeCurrentSetA: charger.chargingCurrentSetA,
     },
-    stamp: stampShadowSettings(settings),
+    settings,
   };
 }
 
