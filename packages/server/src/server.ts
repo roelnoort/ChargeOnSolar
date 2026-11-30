@@ -159,7 +159,7 @@ export async function assembleServer(
     live,
     storage,
     log,
-    settings: settings.current,
+    settings,
   });
   const app = createApp({
     storage,
