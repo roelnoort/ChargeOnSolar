@@ -71,6 +71,13 @@
       "when": 1795431931822,
       "tag": "0009_shadow_decision_phase_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796051264001,
+      "tag": "0010_drop_shadow_decisions",
+      "breakpoints": true
     }
   ]
 }
