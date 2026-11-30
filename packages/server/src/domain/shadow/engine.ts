@@ -7,7 +7,6 @@ import {
   type CurrentLimit,
   type HoldReason,
   minimumCurrentAmps,
-  type Settings,
   type ShadowDecision,
   type ShadowSettings,
   type StopReason,
