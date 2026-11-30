@@ -1,6 +1,14 @@
 // The storage module's single public entry. The database driver and the ORM
 // stay behind it: everything it exposes takes and returns domain types.
-import { mkdirSync, readFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -832,17 +840,50 @@ interface Journal {
   entries: { tag: string; when: number }[];
 }
 
+function journalFile(folder: string) {
+  return join(folder, "meta", "_journal.json");
+}
+
+function readJournal(folder: string): Journal {
+  return JSON.parse(readFileSync(journalFile(folder), "utf8"));
+}
+
 function logAppliedMigrations(
   before: Set<number>,
   after: Set<number>,
   log: (line: string) => void
 ) {
-  const journal: Journal = JSON.parse(
-    readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8")
-  );
+  const journal = readJournal(migrationsFolder);
   const applied = journal.entries.filter(
     (entry) => after.has(entry.when) && !before.has(entry.when)
   );
   if (applied.length === 0) log("No pending migrations");
   for (const entry of applied) log(`Applied migration ${entry.tag}`);
+}
+
+/**
+ * For tests of migrating an existing database: creates `databaseFile` as an
+ * older release left it, with every migration before `tag` applied, then runs
+ * the `seed` statements on it, e.g. to fill a table a later migration drops.
+ */
+export function createDatabaseBefore(
+  databaseFile: string,
+  tag: string,
+  seed: string[]
+) {
+  const olderMigrations = mkdtempSync(join(tmpdir(), "migrations-"));
+  const sqlite = new Database(databaseFile);
+  try {
+    cpSync(migrationsFolder, olderMigrations, { recursive: true });
+    const journal = readJournal(olderMigrations);
+    const index = journal.entries.findIndex((entry) => entry.tag === tag);
+    if (index < 0) throw new Error(`No migration ${tag}`);
+    journal.entries = journal.entries.slice(0, index);
+    writeFileSync(journalFile(olderMigrations), JSON.stringify(journal));
+    migrate(drizzle({ client: sqlite }), { migrationsFolder: olderMigrations });
+    for (const statement of seed) sqlite.exec(statement);
+  } finally {
+    sqlite.close();
+    rmSync(olderMigrations, { recursive: true, force: true });
+  }
 }
