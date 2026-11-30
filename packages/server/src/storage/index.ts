@@ -840,14 +840,20 @@ interface Journal {
   entries: { tag: string; when: number }[];
 }
 
+function journalFile(folder: string) {
+  return join(folder, "meta", "_journal.json");
+}
+
+function readJournal(folder: string): Journal {
+  return JSON.parse(readFileSync(journalFile(folder), "utf8"));
+}
+
 function logAppliedMigrations(
   before: Set<number>,
   after: Set<number>,
   log: (line: string) => void
 ) {
-  const journal: Journal = JSON.parse(
-    readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8")
-  );
+  const journal = readJournal(migrationsFolder);
   const applied = journal.entries.filter(
     (entry) => after.has(entry.when) && !before.has(entry.when)
   );
@@ -863,18 +869,17 @@ function logAppliedMigrations(
 export function createDatabaseBefore(
   databaseFile: string,
   tag: string,
-  seed: string[] = []
+  seed: string[]
 ) {
   const olderMigrations = mkdtempSync(join(tmpdir(), "migrations-"));
   const sqlite = new Database(databaseFile);
   try {
     cpSync(migrationsFolder, olderMigrations, { recursive: true });
-    const journalFile = join(olderMigrations, "meta", "_journal.json");
-    const journal: Journal = JSON.parse(readFileSync(journalFile, "utf8"));
+    const journal = readJournal(olderMigrations);
     const index = journal.entries.findIndex((entry) => entry.tag === tag);
     if (index < 0) throw new Error(`No migration ${tag}`);
     journal.entries = journal.entries.slice(0, index);
-    writeFileSync(journalFile, JSON.stringify(journal));
+    writeFileSync(journalFile(olderMigrations), JSON.stringify(journal));
     migrate(drizzle({ client: sqlite }), { migrationsFolder: olderMigrations });
     for (const statement of seed) sqlite.exec(statement);
   } finally {
