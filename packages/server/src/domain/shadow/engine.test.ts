@@ -7,8 +7,6 @@ import {
   phaseSettings,
   type ShadowSnapshot,
   type SimulatedCharger,
-  shadowRulesVersion,
-  stampShadowSettings,
 } from "./engine.ts";
 
 const minute = 60_000;
@@ -578,18 +576,6 @@ describe("settings", () => {
       mainFuseAmps: 25,
       minimumSolarWatts: 0,
       solarMode: "solar-only",
-    });
-  });
-
-  it("stamps the settings with the rules version", () => {
-    const changed = {
-      ...settings({ deadBandAmps: 2 }),
-      tickIntervalSeconds: 60,
-    };
-
-    expect(stampShadowSettings(changed)).toEqual({
-      rulesVersion: shadowRulesVersion,
-      settings: changed,
     });
   });
 });

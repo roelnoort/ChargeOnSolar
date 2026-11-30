@@ -14,7 +14,6 @@ import {
   type SessionEnv,
 } from "./api/session.ts";
 import { addSettingsRoutes } from "./api/settings.ts";
-import { addShadowRoutes } from "./api/shadow.ts";
 import { addSolarRoutes } from "./api/solar.ts";
 import type { Auth } from "./auth.ts";
 import type { Clock } from "./clock.ts";
@@ -72,7 +71,6 @@ export function createApp({
 
   addLiveRoutes(app, { live, overrides, clock, settings });
   addOverrideRoutes(app, { overrides });
-  addShadowRoutes(app, { storage });
   addSettingsRoutes(app, { store: settings });
   addSolarRoutes(app, { solar, storage, clock });
   addDayTimelineRoutes(app, { storage, clock, settings, log });

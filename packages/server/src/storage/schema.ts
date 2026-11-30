@@ -189,7 +189,9 @@ export const pauses = sqliteTable(
 );
 /**
  * One Shadow decision per tick of the Shadow runner, with the averaged live
- * data and Zaptec's own state it was made beside. Kept, never cleaned up.
+ * data and Zaptec's own state it was made beside. No longer written or read:
+ * Shadow decisions are recalculated from the Readings. Dropping it is a
+ * separate change.
  */
 export const shadowDecisions = sqliteTable(
   "shadow_decisions",

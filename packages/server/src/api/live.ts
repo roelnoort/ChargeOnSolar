@@ -28,7 +28,7 @@ import type { Overrides } from "../overrides.ts";
 import type { SettingsStore } from "../settings.ts";
 import { toManualOverride } from "./overrides.ts";
 import type { SessionEnv } from "./session.ts";
-import { toShadowDecisionRecord } from "./shadow.ts";
+import { toShadowDecisionRecord } from "./shadow-decision-record.ts";
 
 export interface LiveRouteDependencies {
   live: LiveState;

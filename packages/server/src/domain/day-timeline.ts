@@ -104,7 +104,7 @@ function shadowChargerPowerPerBucket(
     const powerW = shadowChargerPowerW({
       chargingCurrentA: decision.simulated.currentAmps,
       phaseSetting: decision.phaseSetting,
-      settings: decision.stamp.settings,
+      settings: decision.settings,
     });
     if (powerW === null) continue;
     const start =

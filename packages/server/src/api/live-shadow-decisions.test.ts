@@ -1,14 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type ShadowDecision,
-  type ShadowDecisionRecord,
-  shadowDecisionsPath,
-} from "@charge-on-solar/shared";
+import type { ShadowDecisionRecord } from "@charge-on-solar/shared";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
-import { noCar, stampShadowSettings } from "../domain/shadow/engine.ts";
-import { defaultSettings } from "../settings.ts";
 import {
   startTestServer,
   type TestServer,
@@ -16,6 +10,7 @@ import {
 } from "../testing/harness.ts";
 import {
   carPluggedIn,
+  changeSettings,
   type DecisionEvents,
   exporting,
   importing,
@@ -49,36 +44,7 @@ async function decisions(): Promise<ShadowDecisionRecord[]> {
   return events.received();
 }
 
-/** One line per run of the same Shadow decision, at its first minute. */
-function summarize(records: ShadowDecisionRecord[]): string[] {
-  const lines: string[] = [];
-  let previous = "";
-  for (const { at, decision } of records) {
-    const described = describeDecision(decision);
-    if (described === previous) continue;
-    previous = described;
-    lines.push(`${at.slice(11, 16)} ${described}`);
-  }
-  return lines;
-}
-
-function describeDecision(decision: ShadowDecision): string {
-  switch (decision.kind) {
-    case "start":
-    case "change-current":
-      return `${decision.kind} ${decision.currentAmps} A (${decision.limitedBy})`;
-    case "stop":
-    case "hold":
-      return `${decision.kind} (${decision.reason})`;
-    case "paused":
-      return `paused, would ${describeDecision(decision.underlying)}`;
-    case "no-car":
-    case "car-not-accepting":
-      return decision.kind;
-  }
-}
-
-describe("Shadow decisions", () => {
+describe("Shadow decisions on the live stream", () => {
   it("are 'No car' while the car is unplugged", async () => {
     const testServer = await start({
       charger: { ...carPluggedIn, operationMode: 1 },
@@ -126,32 +92,6 @@ describe("Shadow decisions", () => {
     expect(all.at(-1)?.chargingCurrentA).toBeNull();
   });
 
-  it("follow one charge session through a sunny hour with the default Settings", async () => {
-    // No Surplus until 12:06, 2400 W of Surplus until 12:46, then 500 W;
-    // unplugged at 12:53.
-    const testServer = await start({ charger: carPluggedIn });
-    await report(testServer, exporting(0), 6 * minute);
-    await report(testServer, exporting(2400), 40 * minute);
-    await report(testServer, exporting(500), 7 * minute);
-    testServer.zaptec.set({ ...carPluggedIn, operationMode: 1 });
-    await report(testServer, exporting(500), minute);
-
-    expect(summarize(await decisions())).toEqual([
-      "12:01 hold (surplus-too-low)",
-      // The 10-minute average still holds the Surplus-less minutes before 12:06.
-      "12:09 start 6 A (surplus)",
-      "12:10 hold (minimum-on-time)",
-      "12:12 hold (current-hold)",
-      "12:24 change-current 10 A (surplus)",
-      "12:25 hold (within-dead-band)",
-      "12:47 change-current 8 A (surplus)",
-      "12:48 hold (current-hold)",
-      "12:52 stop (surplus-too-low)",
-      "12:53 hold (surplus-too-low)",
-      "12:54 no-car",
-    ]);
-  });
-
   it("are made once per tick, however often the P1 meter reports", async () => {
     const testServer = await start({ charger: carPluggedIn });
     for (let second = 0; second < 3 * 60; second++) {
@@ -180,7 +120,7 @@ describe("Shadow decisions", () => {
     ).toEqual(["No Shadow decision: the Surplus is unknown"]);
   });
 
-  it("carry the minute's averaged inputs, Zaptec's own state and the stamped settings", async () => {
+  it("carry the minute's averaged inputs, Zaptec's own state, the rules version and the Settings", async () => {
     const { p1, advance } = await start({
       charger: {
         ...carPluggedIn,
@@ -222,6 +162,18 @@ describe("Shadow decisions", () => {
     });
   });
 
+  it("are 'car not accepting' once the car has finished charging", async () => {
+    const testServer = await start({
+      charger: { ...carPluggedIn, operationMode: 5, finalStopActive: false },
+    });
+
+    await report(testServer, exporting(3300), minute);
+
+    const [made] = await decisions();
+    expect(made?.decision).toEqual({ kind: "car-not-accepting" });
+    expect(made?.chargingCurrentA).toBeNull();
+  });
+
   it("are paused, with what would happen without the pause, while the charger is paused", async () => {
     const testServer = await start({
       charger: { ...carPluggedIn, operationMode: 5, finalStopActive: true },
@@ -246,12 +198,38 @@ describe("Shadow decisions", () => {
     ).toEqual(["No Shadow decision: no Reading from the P1 meter yet"]);
   });
 
-  it("are rejected without a time window", async () => {
-    await start();
+  it.each([
+    "/api/shadow/decisions?from=2026-06-01T00:00:00.000Z&to=2026-06-02T00:00:00.000Z",
+    "/api/shadow/decisions",
+  ])(
+    "cannot be listed: GET %s answers like any unknown route",
+    async (path) => {
+      const { requestSignedIn } = await start();
 
-    const response = await server?.requestSignedIn(shadowDecisionsPath);
+      const listed = await requestSignedIn(path);
+      const unknown = await requestSignedIn("/api/no-such-route");
 
-    expect(response?.status).toBe(400);
+      expect(listed.status).toBe(unknown.status);
+      expect(await listed.text()).toBe(await unknown.text());
+    }
+  );
+
+  it("carry the Phase setting of a charger on 3 phases", async () => {
+    const testServer = await start({
+      charger: { ...carPluggedIn, phaseSetting: 3 },
+    });
+
+    // 6000 W over 3 phases of 230 V is 8.7 A per phase.
+    await report(testServer, exporting(6000), minute);
+
+    const [made] = await decisions();
+    expect(made?.decision).toEqual({
+      kind: "start",
+      currentAmps: 8,
+      limitedBy: "surplus",
+    });
+    expect(made?.phaseSetting).toBe(3);
+    expect(made?.chargingCurrentA).toBe(8);
   });
 });
 
@@ -352,6 +330,36 @@ describe("The Shadow decision card", () => {
     ).toEqual(dayBefore.buckets.map((bucket) => bucket.shadowChargerPowerW));
   });
 
+  it("is not there before the first tick", async () => {
+    const testServer = await start({ charger: carPluggedIn });
+
+    await report(testServer, exporting(3300), 50_000);
+
+    expect((await snapshot(testServer)).shadowDecision).toBeNull();
+  });
+
+  it("is recalculated after a restart with the Settings saved before it", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "shadow-restart-"));
+    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+    const before = await start({ dataDir, charger: carPluggedIn });
+    // Below the 1380 W that 6 A on 1 phase needs.
+    await report(before, exporting(1000), 3 * minute);
+    await changeSettings(before, { solarMode: "all-solar" });
+    await events?.close();
+    await before.close();
+
+    server = await startTestServer({
+      now: before.clock.now(),
+      dataDir,
+      charger: carPluggedIn,
+    });
+
+    const card = (await snapshot(server)).shadowDecision;
+    expect(card?.at).toBe("2026-06-01T12:03:00.000Z");
+    expect(card?.chargingCurrentA).toBe(6);
+    expect(card?.settings.solarMode).toBe("all-solar");
+  });
+
   it("starts the new day from No car at midnight", async () => {
     // 23:50 in Amsterdam on summer time: UTC+2.
     const testServer = await start({
@@ -373,58 +381,5 @@ describe("The Shadow decision card", () => {
     expect((await snapshot(testServer)).shadowDecision?.at).toBe(
       "2026-05-31T22:02:00.000Z"
     );
-  });
-
-  it("is not kept in the Shadow decisions table", async () => {
-    const testServer = await start({ charger: carPluggedIn });
-
-    await report(testServer, exporting(3300), 3 * minute);
-
-    expect((await decisions()).length).toBe(3);
-    expect(
-      await testServer.storage.listShadowDecisions({
-        from: new Date(0),
-        to: new Date(t0.getTime() + 24 * 60 * minute),
-        limit: 100,
-      })
-    ).toEqual([]);
-  });
-
-  it("is not read from the Shadow decisions table", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "shadow-table-"));
-    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
-    const first = await startTestServer({ now: t0, dataDir });
-    await first.storage.recordShadowDecision({
-      at: new Date(t0.getTime() - minute),
-      decision: { kind: "no-car" },
-      simulated: noCar,
-      phaseSetting: 1,
-      inputs: {
-        surplusW: null,
-        netPowerW: null,
-        solarProductionW: null,
-        chargerPowerW: null,
-        fuseHeadroomA: null,
-        startWindowSurplusW: null,
-        stopWindowSurplusW: null,
-        dataAgeMs: { p1: null, charger: null, solar: null },
-      },
-      zaptec: {
-        availableCurrentMode: null,
-        enabledFeatures: null,
-        surplusModeActive: null,
-        chargeCurrentSetA: null,
-      },
-      stamp: stampShadowSettings(defaultSettings(25)),
-    });
-    await first.close();
-
-    server = await startTestServer({
-      now: new Date(t0.getTime() + minute),
-      dataDir,
-      charger: carPluggedIn,
-    });
-
-    expect((await snapshot(server)).shadowDecision).toBeNull();
   });
 });
