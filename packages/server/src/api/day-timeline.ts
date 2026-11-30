@@ -3,9 +3,9 @@ import {
   dayTimelineBucketMs,
   dayTimelinePath,
   dayTimelineQuery,
-  settings,
 } from "@charge-on-solar/shared";
 import type { Hono } from "hono";
+import type { Clock } from "../clock.ts";
 import {
   amsterdamDayBounds,
   nextAmsterdamTime,
@@ -15,7 +15,9 @@ import {
   toShadowSwitches,
 } from "../domain/day-timeline.ts";
 import { overrideStatusOf } from "../domain/override.ts";
+import { replayShadowDay } from "../domain/shadow/day-replay.ts";
 import { dailyFetchAt } from "../enphase/collector.ts";
+import type { SettingsStore } from "../settings.ts";
 import type { Storage } from "../storage/index.ts";
 import { parseOr400 } from "./parse.ts";
 import type { SessionEnv } from "./session.ts";
@@ -24,13 +26,19 @@ import type { SessionEnv } from "./session.ts";
 const solarIntervalsPerDayLimit = 300;
 // Far more Manual overrides than a household sends by hand in a day.
 const overridesPerDayLimit = 1000;
-// The Shadow runner decides at most once per shortest tick interval.
-const shadowDecisionsPerDayLimit =
-  (25 * 3600) / (settings.shape.tickIntervalSeconds.minValue ?? 1);
+// A 25-hour day at one P1 Reading a second; Zaptec is read far less often.
+const readingsPerDayLimit = 25 * 3600;
+
+export interface DayTimelineDependencies {
+  storage: Storage;
+  clock: Clock;
+  settings: SettingsStore;
+  log: (line: string) => void;
+}
 
 export function addDayTimelineRoutes(
   app: Hono<SessionEnv>,
-  { storage }: { storage: Storage }
+  { storage, clock, settings, log }: DayTimelineDependencies
 ) {
   app.get(dayTimelinePath, async (c) => {
     const { day } = parseOr400(dayTimelineQuery, c.req.query());
@@ -41,7 +49,8 @@ export function addDayTimelineRoutes(
       solarIntervals,
       netPower,
       chargerPower,
-      shadowDecisions,
+      p1Readings,
+      chargerReadings,
       overrides,
     ] = await Promise.all([
       storage.solarFetchedAt(start),
@@ -52,10 +61,15 @@ export function addDayTimelineRoutes(
       }),
       storage.averageNetPowerPerBucket(window),
       storage.averageChargerPowerPerBucket(window),
-      storage.listShadowDecisions({
+      storage.listP1Readings({
         from: start,
         to: end,
-        limit: shadowDecisionsPerDayLimit,
+        limit: readingsPerDayLimit,
+      }),
+      storage.listChargerReadings({
+        from: start,
+        to: end,
+        limit: readingsPerDayLimit,
       }),
       storage.listManualOverridesSent({
         from: start,
@@ -63,6 +77,17 @@ export function addDayTimelineRoutes(
         limit: overridesPerDayLimit,
       }),
     ]);
+    const replayStartedAt = clock.now();
+    const shadowDecisions = replayShadowDay({
+      from: start,
+      to: end,
+      now: replayStartedAt,
+      p1Readings,
+      chargerReadings,
+      settings: settings.current(),
+    });
+    const replayMs = clock.now().getTime() - replayStartedAt.getTime();
+    log(`Shadow decisions of ${day} recalculated in ${replayMs} ms`);
     const buckets = toDayTimelineBuckets({
       window,
       solarFetchedAt,

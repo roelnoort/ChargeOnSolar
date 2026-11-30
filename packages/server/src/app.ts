@@ -31,6 +31,7 @@ export interface AppDependencies {
   overrides: Overrides;
   clock: Clock;
   settings: SettingsStore;
+  log: (line: string) => void;
   /** Fetches from Enphase. Undefined while Enphase is not set up. */
   solar?: SolarCollection;
   /** The built web app's directory. Without it, only `/api/` is served. */
@@ -44,6 +45,7 @@ export function createApp({
   overrides,
   clock,
   settings,
+  log,
   solar,
   webRoot,
 }: AppDependencies): Hono<SessionEnv> {
@@ -73,7 +75,7 @@ export function createApp({
   addShadowRoutes(app, { storage });
   addSettingsRoutes(app, { store: settings });
   addSolarRoutes(app, { solar, storage, clock });
-  addDayTimelineRoutes(app, { storage });
+  addDayTimelineRoutes(app, { storage, clock, settings, log });
 
   app.all("/api/*", () => {
     throw new HTTPException(404, { message: "No such API route" });
