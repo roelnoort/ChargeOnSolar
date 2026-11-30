@@ -93,7 +93,7 @@ export const zaptecContext = z.object({
 });
 export type ZaptecContext = z.infer<typeof zaptecContext>;
 
-/** One recorded Shadow decision. Never sent to the charger. */
+/** One Shadow decision, as the live snapshot and the live stream send it. Never sent to the charger. */
 export const shadowDecisionRecord = z.object({
   at: z.iso.datetime(),
   decision: shadowDecision,
