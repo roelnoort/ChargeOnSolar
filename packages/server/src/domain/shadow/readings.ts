@@ -102,17 +102,20 @@ export function ageAt(
  */
 export function decideFromReadings({
   now,
-  charger,
-  inputs,
+  series,
+  latest,
   simulated,
   settings,
 }: {
   now: Date;
-  charger: ChargerReading;
-  inputs: AveragedInputs;
+  series: ShadowInputSeries;
+  latest: LatestReadings;
   simulated: SimulatedCharger;
   settings: Settings;
 }): RecordedShadowDecision | string {
+  const { charger } = latest;
+  const inputs = series.averagedInputs(now, latest, settings);
+  if (!charger) return "no Reading from Zaptec yet";
   const snapshot = toSnapshot(now, charger, inputs);
   if (typeof snapshot === "string") return snapshot;
   const { decision, next } = decideShadow(snapshot, simulated, settings);

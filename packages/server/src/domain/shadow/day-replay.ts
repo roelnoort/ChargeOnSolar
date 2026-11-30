@@ -124,8 +124,8 @@ export class ShadowDay {
     }
     return decideFromReadings({
       now: at,
-      charger,
-      inputs: this.#series.averagedInputs(at, this.#latest, this.settings),
+      series: this.#series,
+      latest: this.#latest,
       simulated: this.#simulated,
       settings: this.settings,
     });
