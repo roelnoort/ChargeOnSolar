@@ -198,27 +198,21 @@ describe("Shadow decisions on the live stream", () => {
     ).toEqual(["No Shadow decision: no Reading from the P1 meter yet"]);
   });
 
-  it("cannot be listed: GET /api/shadow/decisions answers like any unknown route", async () => {
-    const { requestSignedIn } = await start();
+  it.each([
+    "/api/shadow/decisions?from=2026-06-01T00:00:00.000Z&to=2026-06-02T00:00:00.000Z",
+    "/api/shadow/decisions",
+  ])(
+    "cannot be listed: GET %s answers like any unknown route",
+    async (path) => {
+      const { requestSignedIn } = await start();
 
-    const listed = await requestSignedIn(
-      "/api/shadow/decisions?from=2026-06-01T00:00:00.000Z&to=2026-06-02T00:00:00.000Z"
-    );
-    const unknown = await requestSignedIn("/api/no-such-route");
+      const listed = await requestSignedIn(path);
+      const unknown = await requestSignedIn("/api/no-such-route");
 
-    expect(listed.status).toBe(unknown.status);
-    expect(await listed.text()).toBe(await unknown.text());
-  });
-
-  it("cannot be listed without a time window either", async () => {
-    const { requestSignedIn } = await start();
-
-    const listed = await requestSignedIn("/api/shadow/decisions");
-    const unknown = await requestSignedIn("/api/no-such-route");
-
-    expect(listed.status).toBe(unknown.status);
-    expect(await listed.text()).toBe(await unknown.text());
-  });
+      expect(listed.status).toBe(unknown.status);
+      expect(await listed.text()).toBe(await unknown.text());
+    }
+  );
 
   it("carry the Phase setting of a charger on 3 phases", async () => {
     const testServer = await start({
